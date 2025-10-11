@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { transactionService, type Transaction } from '@/lib/transactions'
 import { petCoinWalletService } from '@/lib/petCoinWallets'
+import AdminNavbar from '@/components/AdminNavbar'
 
 export default function TransfersPage() {
   const { user, loading, signOut } = useAuth()
@@ -14,6 +15,7 @@ export default function TransfersPage() {
   const [rejectReason, setRejectReason] = useState('')
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const [walletBalances, setWalletBalances] = useState<Map<string, number>>(new Map())
+  const [processingId, setProcessingId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!loading && !user) {
@@ -51,7 +53,6 @@ export default function TransfersPage() {
       const { transactions, error } = await transactionService.getPendingTransactions()
       if (error) {
         console.error('Error fetching transactions:', error)
-        alert(`Error loading transactions: ${error}`)
       } else {
         setTransactions(transactions)
         
@@ -68,37 +69,35 @@ export default function TransfersPage() {
       }
     } catch (err) {
       console.error('Unexpected error:', err)
-      alert('An unexpected error occurred while loading transactions')
     } finally {
       setTransactionsLoading(false)
     }
   }
 
   const formatCoins = (amount: number) => {
-    if (amount >= 10000000) { // 1 crore
+    if (amount >= 10000000) {
       return `${(amount / 10000000).toFixed(2)}Cr`
-    } else if (amount >= 100000) { // 1 lakh
+    } else if (amount >= 100000) {
       return `${(amount / 100000).toFixed(2)}L`
-    } else if (amount >= 1000) { // 1 thousand
+    } else if (amount >= 1000) {
       return `${(amount / 1000).toFixed(2)}K`
     } else {
-      return amount.toFixed(2)
+      return amount.toLocaleString()
     }
   }
 
   const handleApprove = async (transactionId: string) => {
-    if (!user) {
-      alert('User not found')
-      return
-    }
+    if (!user) return
     
+    setProcessingId(transactionId)
     const { success, error } = await transactionService.approveTransaction(transactionId, user.id)
+    setProcessingId(null)
+    
     if (success) {
       await fetchPendingTransactions()
-      alert('Transaction approved and PET coins transferred successfully!')
     } else {
       console.error('Error approving transaction:', error)
-      alert(`Error approving transaction: ${error}`)
+      alert(`Error: ${error}`)
     }
   }
 
@@ -108,15 +107,22 @@ export default function TransfersPage() {
       return
     }
     
+    setProcessingId(transactionId)
     const { success, error } = await transactionService.rejectTransaction(transactionId, rejectReason)
+    setProcessingId(null)
+    
     if (success) {
       setRejectReason('')
       setRejectingId(null)
       await fetchPendingTransactions()
     } else {
       console.error('Error rejecting transaction:', error)
+      alert(`Error: ${error}`)
     }
   }
+
+  const totalCoins = transactions.reduce((sum, t) => sum + (t.pet_coins_amount || 0), 0)
+  const totalValue = transactions.reduce((sum, t) => sum + (t.amount || 0), 0)
 
   if (loading) {
     return (
@@ -149,261 +155,256 @@ export default function TransfersPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-      {/* Professional Header */}
-      <nav className="bg-white shadow-lg border-b border-slate-200">
-        <div className="px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={() => router.push('/dashboard')}
-                className="flex items-center space-x-2 text-slate-600 hover:text-slate-900 transition-colors"
+      <AdminNavbar 
+        currentPage="transfers"
+        pageTitle="Transfer Management"
+        pageDescription="Review and approve PET Coin transfers"
+        pageIcon="💸"
+      />
+
+      <main className="px-4 py-6 pb-24 max-w-7xl mx-auto">
+        {/* Hero Stats Section */}
+        <div className="mb-8">
+          <div className="bg-gradient-to-r from-indigo-600 to-purple-700 rounded-3xl p-6 sm:p-8 text-white shadow-2xl">
+            <div className="mb-6">
+              <h1 className="text-2xl sm:text-3xl font-bold mb-2">Transfer Overview</h1>
+              <p className="text-indigo-100 text-sm sm:text-base">Real-time pending transfer analytics</p>
+            </div>
+            
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/20">
+                <div className="text-indigo-100 text-xs sm:text-sm mb-1">Pending</div>
+                <div className="text-2xl sm:text-3xl font-bold">{transactions.length}</div>
+                <div className="text-indigo-200 text-xs mt-1">Transfers</div>
+              </div>
+              
+              <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/20">
+                <div className="text-indigo-100 text-xs sm:text-sm mb-1">Total Coins</div>
+                <div className="text-2xl sm:text-3xl font-bold">{formatCoins(totalCoins)}</div>
+                <div className="text-indigo-200 text-xs mt-1">PET Coins</div>
+              </div>
+              
+              <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/20">
+                <div className="text-indigo-100 text-xs sm:text-sm mb-1">Total Value</div>
+                <div className="text-2xl sm:text-3xl font-bold">₹{formatCoins(totalValue)}</div>
+                <div className="text-indigo-200 text-xs mt-1">Rupees</div>
+              </div>
+              
+              <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/20">
+                <div className="text-indigo-100 text-xs sm:text-sm mb-1">Active Users</div>
+                <div className="text-2xl sm:text-3xl font-bold">
+                  {new Set(transactions.flatMap(t => [t.from_user_id, t.to_user_id]).filter(Boolean)).size}
+                </div>
+                <div className="text-indigo-200 text-xs mt-1">Unique</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Transfers List */}
+        {transactionsLoading ? (
+          <div className="flex items-center justify-center py-20">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+              <p className="mt-4 text-slate-600 font-medium">Loading transfers...</p>
+            </div>
+          </div>
+        ) : transactions.length === 0 ? (
+          <div className="bg-white rounded-3xl p-12 text-center shadow-xl border border-slate-200">
+            <div className="w-24 h-24 bg-gradient-to-br from-green-400 to-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg">
+              <span className="text-5xl">✅</span>
+            </div>
+            <h3 className="text-2xl font-bold text-slate-900 mb-2">All Clear!</h3>
+            <p className="text-slate-500 text-lg">No pending transfers at the moment</p>
+            <p className="text-slate-400 text-sm mt-2">You're doing great! 🎉</p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {transactions.map((transaction, index) => (
+              <div 
+                key={transaction.id} 
+                className="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden transform transition-all duration-300 hover:shadow-2xl"
               >
-                <span className="text-xl">←</span>
-                <span className="font-medium">Back to Dashboard</span>
-              </button>
-              <div className="h-6 w-px bg-slate-300"></div>
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
-                  <span className="text-white font-bold text-lg">🪙</span>
-                </div>
-                <div>
-                  <h1 className="text-xl font-bold text-slate-900">PET Coin Transfers</h1>
-                  <p className="text-sm text-slate-500">Manage pending transfers</p>
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                signOut()
-              }}
-              className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </nav>
-
-      <main className="px-4 py-8">
-        <div className="max-w-4xl mx-auto">
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-600">Pending Transfers</p>
-                  <p className="text-3xl font-bold text-slate-900">{transactions.length}</p>
-                </div>
-                <div className="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center">
-                  <span className="text-2xl">⏳</span>
-                </div>
-              </div>
-            </div>
-            
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-600">Total PET Coins</p>
-                  <p className="text-3xl font-bold text-slate-900">
-                    {transactions.reduce((sum, t) => sum + (t.pet_coins_amount || 0), 0).toLocaleString()}
-                  </p>
-                </div>
-                <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center">
-                  <span className="text-2xl">🪙</span>
-                </div>
-              </div>
-            </div>
-            
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-600">Unique Users</p>
-                  <p className="text-3xl font-bold text-slate-900">
-                    {new Set(transactions.flatMap(t => [t.from_user_id, t.to_user_id]).filter(Boolean)).size}
-                  </p>
-                </div>
-                <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
-                  <span className="text-2xl">👥</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Transfers List */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-bold text-slate-900">Pending Transfers</h2>
-                  <p className="text-sm text-slate-600 mt-1">
-                    {transactions.length} transfer{transactions.length !== 1 ? 's' : ''} awaiting approval
-                  </p>
-                </div>
-                <button
-                  onClick={fetchPendingTransactions}
-                  className="bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2"
-                >
-                  <span>🔄</span>
-                  <span>Refresh</span>
-                </button>
-              </div>
-            </div>
-            
-            <div className="p-6">
-              {transactionsLoading ? (
-                <div className="flex items-center justify-center py-12">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
-                  <p className="ml-3 text-slate-600">Loading transfers...</p>
-                </div>
-              ) : transactions.length === 0 ? (
-                <div className="text-center py-12">
-                  <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <span className="text-3xl">✅</span>
+                {/* Header */}
+                <div className="bg-gradient-to-r from-slate-50 to-slate-100 px-6 py-4 border-b border-slate-200">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-bold shadow-lg">
+                        #{index + 1}
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-slate-900 text-lg">
+                          {transaction.transfer_reason || 'PET Coin Transfer'}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          {new Date(transaction.created_at).toLocaleString('en-IN', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short'
+                          })}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-3 py-1.5 bg-amber-100 text-amber-700 rounded-full text-xs font-semibold border border-amber-200">
+                      Pending Review
+                    </span>
                   </div>
-                  <p className="text-slate-500 font-medium text-lg">No pending transfers</p>
-                  <p className="text-sm text-slate-400 mt-1">All caught up! 🎉</p>
                 </div>
-              ) : (
-                <div className="space-y-6">
-                  {transactions.map((transaction) => (
-                    <div key={transaction.id} className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
-                      <div className="p-6">
-                        <div className="flex items-start justify-between mb-4">
+
+                <div className="p-6">
+                  {/* Transfer Flow Visualization */}
+                  <div className="mb-6">
+                    <div className="relative">
+                      {/* From User */}
+                      <div className="bg-gradient-to-r from-blue-50 to-blue-100 border-2 border-blue-300 rounded-2xl p-5 mb-4">
+                        <div className="flex items-start justify-between">
                           <div className="flex-1">
-                            <div className="flex items-center justify-between mb-2">
-                              <h3 className="font-semibold text-slate-900 text-lg">
-                                PET Coin Transfer: {transaction.transfer_reason || transaction.description}
-                              </h3>
-                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
-                                Customer Payment
-                              </span>
+                            <div className="flex items-center space-x-2 mb-3">
+                              <span className="px-2 py-1 bg-blue-500 text-white rounded-lg text-xs font-bold">FROM</span>
+                              <span className="text-blue-600 text-xs font-medium">Sender</span>
                             </div>
-                            
-                            {transaction.from_user_id && transaction.to_user_id ? (
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {/* From User */}
-                                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                                  <div className="flex items-center justify-between mb-2">
-                                    <span className="text-sm font-medium text-blue-800">FROM</span>
-                                    <span className="text-xs text-blue-600 bg-blue-100 px-2 py-1 rounded-full">Sender</span>
-                                  </div>
-                                  <div className="text-base font-medium text-blue-900 mb-1">
+                            <div className="space-y-2">
+                              <div className="flex items-center space-x-2">
+                                <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                                  {(transaction.from_user_email?.[0] || 'U').toUpperCase()}
+                                </div>
+                                <div>
+                                  <p className="font-semibold text-slate-900 text-sm">
                                     {transaction.from_user_email || 'Unknown User'}
-                                  </div>
-                                  <div className="text-sm text-blue-700 mb-1">
-                                    {transaction.from_franchise_partner_name ? `Franchise: ${transaction.from_franchise_partner_name}` : 'Direct Customer'}
-                                  </div>
-                                  <div className="text-sm font-medium text-blue-800">
-                                    Balance: {formatCoins(walletBalances.get(transaction.from_user_id) || 0)} 🪙
-                                  </div>
-                                </div>
-
-                                {/* To User */}
-                                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                                  <div className="flex items-center justify-between mb-2">
-                                    <span className="text-sm font-medium text-green-800">TO</span>
-                                    <span className="text-xs text-green-600 bg-green-100 px-2 py-1 rounded-full">Receiver</span>
-                                  </div>
-                                  <div className="text-base font-medium text-green-900 mb-1">
-                                    {transaction.to_user_email || 'Unknown User'}
-                                  </div>
-                                  <div className="text-sm text-green-700 mb-1">
-                                    {transaction.to_franchise_partner_name ? `Franchise: ${transaction.to_franchise_partner_name}` : 'Direct Customer'}
-                                  </div>
-                                  <div className="text-sm font-medium text-green-800">
-                                    Balance: {formatCoins(walletBalances.get(transaction.to_user_id) || 0)} 🪙
-                                  </div>
+                                  </p>
+                                  {transaction.from_franchise_partner_name && (
+                                    <p className="text-xs text-blue-600">
+                                      📍 {transaction.from_franchise_partner_name}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
-                            ) : (
-                              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                                <div className="text-sm text-yellow-800">
-                                  ⚠️ Incomplete PET coin transfer data
-                                </div>
-                                <div className="text-xs text-yellow-600 mt-1">
-                                  Missing sender or receiver information
-                                </div>
-                              </div>
-                            )}
-
-                            {/* PET Coins Amount */}
-                            <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mt-4">
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm font-medium text-purple-800">PET COINS</span>
-                                <span className="text-2xl font-bold text-purple-900">
-                                  {transaction.pet_coins_amount || 0} 🪙
+                              <div className="flex items-center space-x-2 text-sm">
+                                <span className="text-slate-600">Current Balance:</span>
+                                <span className="font-bold text-blue-700">
+                                  {formatCoins(walletBalances.get(transaction.from_user_id || '') || 0)} 🪙
                                 </span>
                               </div>
                             </div>
-                            
-                            <div className="flex items-center text-sm text-slate-500 mt-4">
-                              <span className="w-2 h-2 bg-slate-400 rounded-full mr-2"></span>
-                              {new Date(transaction.created_at).toLocaleDateString()} at {new Date(transaction.created_at).toLocaleTimeString()}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Arrow and Amount */}
+                      <div className="flex items-center justify-center -my-2 relative z-10">
+                        <div className="bg-gradient-to-r from-purple-500 to-pink-600 text-white rounded-2xl px-6 py-3 shadow-xl border-4 border-white">
+                          <div className="text-center">
+                            <div className="text-xs font-medium mb-1">Transfer Amount</div>
+                            <div className="text-2xl font-bold">{transaction.pet_coins_amount || 0} 🪙</div>
+                            <div className="text-xs mt-1 opacity-90">≈ ₹{(transaction.amount || 0).toLocaleString()}</div>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="text-center text-3xl my-2">⬇️</div>
+
+                      {/* To User */}
+                      <div className="bg-gradient-to-r from-green-50 to-emerald-100 border-2 border-green-300 rounded-2xl p-5 mt-4">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center space-x-2 mb-3">
+                              <span className="px-2 py-1 bg-green-500 text-white rounded-lg text-xs font-bold">TO</span>
+                              <span className="text-green-600 text-xs font-medium">Receiver</span>
+                            </div>
+                            <div className="space-y-2">
+                              <div className="flex items-center space-x-2">
+                                <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                                  {(transaction.to_user_email?.[0] || 'U').toUpperCase()}
+                                </div>
+                                <div>
+                                  <p className="font-semibold text-slate-900 text-sm">
+                                    {transaction.to_user_email || 'Unknown User'}
+                                  </p>
+                                  {transaction.to_franchise_partner_name && (
+                                    <p className="text-xs text-green-600">
+                                      📍 {transaction.to_franchise_partner_name}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-center space-x-2 text-sm">
+                                <span className="text-slate-600">Current Balance:</span>
+                                <span className="font-bold text-green-700">
+                                  {formatCoins(walletBalances.get(transaction.to_user_id || '') || 0)} 🪙
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </div>
-                        
-                        {/* Action Buttons */}
-                        <div className="flex space-x-3 mt-6">
-                          <button
-                            onClick={() => handleApprove(transaction.id)}
-                            className="flex-1 bg-green-500 hover:bg-green-600 text-white py-3 px-6 rounded-lg font-medium text-sm transition-colors flex items-center justify-center shadow-sm"
-                          >
-                            <span className="mr-2">✓</span>
-                            Approve Transfer
-                          </button>
-                          <button
-                            onClick={() => setRejectingId(transaction.id)}
-                            className="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 px-6 rounded-lg font-medium text-sm transition-colors flex items-center justify-center shadow-sm"
-                          >
-                            <span className="mr-2">✕</span>
-                            Reject Transfer
-                          </button>
-                        </div>
-                        
-                        {/* Rejection Form */}
-                        {rejectingId === transaction.id && (
-                          <div className="mt-6 p-6 bg-red-50 border border-red-200 rounded-lg">
-                            <label htmlFor={`reject-reason-${transaction.id}`} className="block text-sm font-medium text-red-800 mb-3">
-                              Reason for rejection:
-                            </label>
-                            <textarea
-                              id={`reject-reason-${transaction.id}`}
-                              value={rejectReason}
-                              onChange={(e) => setRejectReason(e.target.value)}
-                              className="w-full p-4 border border-red-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500 focus:border-red-500"
-                              rows={3}
-                              placeholder="Enter reason for rejection..."
-                            />
-                            <div className="flex space-x-3 mt-4">
-                              <button
-                                onClick={() => handleReject(transaction.id)}
-                                className="flex-1 bg-red-600 hover:bg-red-700 text-white py-3 px-6 rounded-lg text-sm font-medium shadow-sm"
-                              >
-                                Confirm Reject
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setRejectingId(null)
-                                  setRejectReason('')
-                                }}
-                                className="flex-1 bg-slate-500 hover:bg-slate-600 text-white py-3 px-6 rounded-lg text-sm font-medium shadow-sm"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </div>
-                        )}
                       </div>
                     </div>
-                  ))}
+                  </div>
+
+                  {/* Additional Info */}
+                  {transaction.description && (
+                    <div className="bg-slate-50 rounded-2xl p-4 mb-6 border border-slate-200">
+                      <p className="text-xs text-slate-500 mb-1 font-medium">Description</p>
+                      <p className="text-sm text-slate-700">{transaction.description}</p>
+                    </div>
+                  )}
+
+                  {/* Action Buttons */}
+                  {rejectingId === transaction.id ? (
+                    <div className="bg-red-50 rounded-2xl p-6 border-2 border-red-200">
+                      <label className="block text-sm font-bold text-red-900 mb-3">
+                        ⚠️ Rejection Reason
+                      </label>
+                      <textarea
+                        value={rejectReason}
+                        onChange={(e) => setRejectReason(e.target.value)}
+                        className="w-full p-4 border-2 border-red-300 rounded-xl text-sm focus:ring-2 focus:ring-red-500 focus:border-red-500 bg-white"
+                        rows={3}
+                        placeholder="Provide a clear reason for rejecting this transfer..."
+                      />
+                      <div className="grid grid-cols-2 gap-3 mt-4">
+                        <button
+                          onClick={() => handleReject(transaction.id)}
+                          disabled={processingId === transaction.id}
+                          className="bg-red-600 hover:bg-red-700 disabled:bg-red-300 text-white py-3 px-6 rounded-xl font-semibold text-sm transition-all shadow-lg disabled:cursor-not-allowed"
+                        >
+                          {processingId === transaction.id ? '⏳ Processing...' : '✓ Confirm Reject'}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setRejectingId(null)
+                            setRejectReason('')
+                          }}
+                          disabled={processingId === transaction.id}
+                          className="bg-slate-500 hover:bg-slate-600 disabled:bg-slate-300 text-white py-3 px-6 rounded-xl font-semibold text-sm transition-all shadow-lg"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-4">
+                      <button
+                        onClick={() => handleApprove(transaction.id)}
+                        disabled={processingId === transaction.id}
+                        className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 disabled:from-green-300 disabled:to-emerald-300 text-white py-4 px-6 rounded-xl font-bold text-sm transition-all shadow-lg hover:shadow-xl transform hover:scale-105 disabled:transform-none disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                      >
+                        <span className="text-lg">✓</span>
+                        <span>{processingId === transaction.id ? 'Processing...' : 'Approve Transfer'}</span>
+                      </button>
+                      <button
+                        onClick={() => setRejectingId(transaction.id)}
+                        disabled={processingId === transaction.id}
+                        className="bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 disabled:from-red-300 disabled:to-rose-300 text-white py-4 px-6 rounded-xl font-bold text-sm transition-all shadow-lg hover:shadow-xl transform hover:scale-105 disabled:transform-none disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                      >
+                        <span className="text-lg">✕</span>
+                        <span>Reject Transfer</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </div>
+            ))}
           </div>
-        </div>
+        )}
       </main>
     </div>
   )

@@ -176,7 +176,7 @@ export default function PetCoinValuePage() {
         pageIcon="🪙"
       />
 
-      <main className="px-3 py-4">
+      <main className="px-3 py-4 pb-20">
         <div className="max-w-4xl mx-auto">
           {/* Current Value Card */}
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-6">

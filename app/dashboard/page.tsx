@@ -460,7 +460,7 @@ export default function Dashboard() {
         </nav>
       )}
 
-             <main className="px-3 py-4 sm:px-4 sm:py-8">
+             <main className="px-3 py-4 sm:px-4 sm:py-8 pb-20">
                {user.role === 'admin' ? (
                  <div className="max-w-7xl mx-auto">
                    {/* Professional Admin Header */}

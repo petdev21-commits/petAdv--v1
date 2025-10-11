@@ -228,7 +228,7 @@ function SearchPageContent() {
         pageIcon="🔍"
       />
 
-      <main className="px-4 py-6">
+      <main className="px-4 py-6 pb-20">
         <div className="max-w-4xl mx-auto relative">
           {/* Search Interface */}
           <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-6 mb-8 relative">

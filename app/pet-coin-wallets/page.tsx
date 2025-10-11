@@ -212,7 +212,7 @@ export default function PetCoinWalletsPage() {
         pageIcon="🪙"
       />
 
-      <main className="px-3 py-4">
+      <main className="px-3 py-4 pb-20">
         <div className="max-w-6xl mx-auto">
           {/* Stats Cards - Mobile First */}
           <div className="grid grid-cols-1 gap-4 mb-6">
