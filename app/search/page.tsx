@@ -1,18 +1,23 @@
 'use client'
 
 import { useAuth } from '@/contexts/AuthContext'
-import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useEffect, useState, useCallback } from 'react'
 import { searchService, type SearchResult } from '@/lib/search'
 
 export default function SearchPage() {
   const { user, loading, signOut } = useAuth()
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [showSearchResults, setShowSearchResults] = useState(false)
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null)
+  const [suggestions, setSuggestions] = useState<SearchResult[]>([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1)
+  const [suggestionTimeout, setSuggestionTimeout] = useState<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
     if (!loading && !user) {
@@ -20,16 +25,27 @@ export default function SearchPage() {
     }
   }, [user, loading, router])
 
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (searchTimeout) {
-        clearTimeout(searchTimeout)
-      }
+  const fetchSuggestions = useCallback(async (query: string) => {
+    if (!query.trim() || query.length < 2) {
+      setSuggestions([])
+      setShowSuggestions(false)
+      return
     }
-  }, [searchTimeout])
 
-  const handleSearch = async (query: string) => {
+    try {
+      const { users, error } = await searchService.searchUsers(query)
+      if (!error && users) {
+        setSuggestions(users.slice(0, 5)) // Limit to 5 suggestions
+        setShowSuggestions(true)
+        setSelectedSuggestionIndex(-1)
+      }
+    } catch (err) {
+      console.error('Suggestion error:', err)
+      setSuggestions([])
+    }
+  }, [])
+
+  const handleSearch = useCallback(async (query: string) => {
     console.log('Search query:', query) // Debug log
     setSearchQuery(query)
     
@@ -42,8 +58,20 @@ export default function SearchPage() {
     if (!query.trim()) {
       setSearchResults([])
       setShowSearchResults(false)
+      setSuggestions([])
+      setShowSuggestions(false)
       return
     }
+
+    // Fetch suggestions while typing
+    if (suggestionTimeout) {
+      clearTimeout(suggestionTimeout)
+    }
+    
+    const suggestionTimeoutId = setTimeout(() => {
+      fetchSuggestions(query)
+    }, 200)
+    setSuggestionTimeout(suggestionTimeoutId)
 
     // Debounce search by 300ms
     const timeout = setTimeout(async () => {
@@ -67,8 +95,81 @@ export default function SearchPage() {
         setSearchLoading(false)
       }
     }, 300)
-    
+
     setSearchTimeout(timeout)
+  }, [searchTimeout, suggestionTimeout, fetchSuggestions])
+
+  // Handle URL query parameter from quick search
+  useEffect(() => {
+    const queryParam = searchParams.get('q')
+    if (queryParam && queryParam.trim()) {
+      setSearchQuery(queryParam)
+      // Automatically trigger search for the query
+      handleSearch(queryParam)
+    }
+  }, [searchParams, handleSearch])
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (searchTimeout) {
+        clearTimeout(searchTimeout)
+      }
+      if (suggestionTimeout) {
+        clearTimeout(suggestionTimeout)
+      }
+    }
+  }, [searchTimeout, suggestionTimeout])
+
+  // Close suggestions when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement
+      if (showSuggestions && !target.closest('.suggestions-container')) {
+        setShowSuggestions(false)
+        setSelectedSuggestionIndex(-1)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [showSuggestions])
+
+  const handleSuggestionSelect = (suggestion: SearchResult) => {
+    setSearchQuery(suggestion.email)
+    setShowSuggestions(false)
+    setSelectedSuggestionIndex(-1)
+    // Navigate to search results for this specific user
+    router.push(`/search?q=${encodeURIComponent(suggestion.email)}`)
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!showSuggestions || suggestions.length === 0) return
+
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault()
+        setSelectedSuggestionIndex(prev => 
+          prev < suggestions.length - 1 ? prev + 1 : 0
+        )
+        break
+      case 'ArrowUp':
+        e.preventDefault()
+        setSelectedSuggestionIndex(prev => 
+          prev > 0 ? prev - 1 : suggestions.length - 1
+        )
+        break
+      case 'Enter':
+        e.preventDefault()
+        if (selectedSuggestionIndex >= 0 && selectedSuggestionIndex < suggestions.length) {
+          handleSuggestionSelect(suggestions[selectedSuggestionIndex])
+        }
+        break
+      case 'Escape':
+        setShowSuggestions(false)
+        setSelectedSuggestionIndex(-1)
+        break
+    }
   }
 
   const handleRoleFilter = async (role: string) => {
@@ -170,7 +271,7 @@ export default function SearchPage() {
 
             {/* Search Bar - Mobile First */}
             <div className="mb-6">
-              <div className="relative">
+              <div className="relative suggestions-container">
                 <input
                   type="text"
                   placeholder="Search by email or role..."
@@ -179,7 +280,17 @@ export default function SearchPage() {
                     console.log('Input changed:', e.target.value) // Debug log
                     handleSearch(e.target.value)
                   }}
-                  className="w-full px-4 py-3 pl-10 pr-4 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm shadow-sm"
+                  onKeyDown={handleKeyDown}
+                  onFocus={() => {
+                    if (suggestions.length > 0) {
+                      setShowSuggestions(true)
+                    }
+                  }}
+                  onBlur={() => {
+                    // Delay hiding suggestions to allow clicking
+                    setTimeout(() => setShowSuggestions(false), 200)
+                  }}
+                  className="w-full px-4 py-3 pl-10 pr-4 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm text-slate-900 placeholder-slate-500 shadow-sm"
                 />
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <span className="text-slate-400 text-lg">🔍</span>
@@ -190,6 +301,51 @@ export default function SearchPage() {
                   </div>
                 )}
               </div>
+              
+              {/* Suggestions Dropdown */}
+              {showSuggestions && suggestions.length > 0 && (
+                <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                  {suggestions.map((suggestion, index) => (
+                    <div
+                      key={suggestion.id}
+                      onClick={() => handleSuggestionSelect(suggestion)}
+                      className={`px-4 py-3 cursor-pointer border-b border-slate-100 last:border-b-0 hover:bg-slate-50 transition-colors ${
+                        index === selectedSuggestionIndex ? 'bg-indigo-50 border-indigo-200' : ''
+                      }`}
+                    >
+                      <div className="flex items-center space-x-3">
+                        <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center flex-shrink-0">
+                          <span className="text-white text-xs font-bold">
+                            {suggestion.email.charAt(0).toUpperCase()}
+                          </span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-slate-900 truncate">
+                            {suggestion.email}
+                          </p>
+                          <p className="text-xs text-slate-500 capitalize">
+                            {suggestion.role}
+                          </p>
+                        </div>
+                        <div className="flex-shrink-0">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+                            {suggestion.role}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {/* Quick Search Indicator */}
+              {searchParams.get('q') && (
+                <div className="mt-2 flex items-center space-x-2 text-xs text-blue-600">
+                  <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                  <span>Search from Quick Search: "{searchParams.get('q')}"</span>
+                </div>
+              )}
+              
               {/* Debug info - Mobile */}
               <div className="mt-2 text-xs text-slate-500">
                 Debug: Query="{searchQuery}", Loading={searchLoading.toString()}, Results={searchResults.length}

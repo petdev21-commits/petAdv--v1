@@ -416,7 +416,7 @@ export default function CustomerPaymentPage() {
                     onFocus={handleSearchFocus}
                     onBlur={handleSearchBlur}
                     onKeyDown={handleKeyDown}
-                    className="w-full pl-10 pr-10 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm transition-all duration-200"
+                    className="w-full pl-10 pr-10 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm text-slate-900 placeholder-slate-500 transition-all duration-200"
                   />
                   {isSearching && (
                     <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
@@ -566,7 +566,7 @@ export default function CustomerPaymentPage() {
                   placeholder="Enter amount..."
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm"
+                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm text-slate-900 placeholder-slate-500"
                   required
                 />
                 <p className="text-xs text-slate-500 mt-1">
@@ -585,7 +585,7 @@ export default function CustomerPaymentPage() {
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   rows={3}
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm"
+                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm text-slate-900 placeholder-slate-500 resize-none"
                   required
                 />
               </div>
