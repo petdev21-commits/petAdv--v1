@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { authService, type AuthUser } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
+import { sessionPersistence } from '@/lib/sessionPersistence'
 
 interface AuthContextType {
   user: AuthUser | null
@@ -10,6 +11,7 @@ interface AuthContextType {
   signUp: (email: string, password: string, role: string) => Promise<{ success: boolean; error?: string }>
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
   signOut: () => Promise<void>
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -21,14 +23,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true
 
+    // Get initial session on mount
+    const getInitialSession = async () => {
+      try {
+        // Check if we have a valid session
+        const hasSession = await sessionPersistence.hasValidSession()
+        if (hasSession && mounted) {
+          // Get user data from session
+          const userData = await sessionPersistence.getCurrentUserFromSession()
+          if (userData && mounted) {
+            setUser(userData)
+          }
+        }
+        if (mounted) setLoading(false)
+      } catch (error) {
+        console.error('Error getting initial session:', error)
+        if (mounted) setLoading(false)
+      }
+    }
+
+    getInitialSession()
+
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
         if (!mounted) return
         
         if (session?.user) {
-          // Don't fetch user data again - it's already handled by signIn/signUp
-          // Just set loading to false
+          // Fetch user data from our custom users table
+          const { data: userData, error } = await supabase
+            .from('users')
+            .select('id, email, role')
+            .eq('id', session.user.id)
+            .single()
+
+          if (userData && mounted) {
+            setUser(userData)
+          }
           if (mounted) setLoading(false)
         } else {
           if (mounted) setUser(null)
@@ -81,8 +112,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const refreshUser = async () => {
+    try {
+      // First try to refresh the session
+      const sessionRefreshed = await sessionPersistence.refreshSession()
+      if (sessionRefreshed) {
+        // Get user data from refreshed session
+        const userData = await sessionPersistence.getCurrentUserFromSession()
+        if (userData) {
+          setUser(userData)
+        }
+      } else {
+        // If session refresh failed, try to get current user
+        const { user: currentUser } = await authService.getCurrentUser()
+        setUser(currentUser)
+      }
+    } catch (error) {
+      console.error('Error refreshing user:', error)
+    }
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, signUp, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, loading, signUp, signIn, signOut, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

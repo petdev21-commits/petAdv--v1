@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts'
 
 export default function Dashboard() {
-  const { user, loading, signOut } = useAuth()
+  const { user, loading, signOut, refreshUser } = useAuth()
   const router = useRouter()
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [transactionsLoading, setTransactionsLoading] = useState(false)
@@ -28,6 +28,20 @@ export default function Dashboard() {
       router.push('/signin')
     }
   }, [user, loading, router])
+
+  // Add session persistence check
+  useEffect(() => {
+    const checkSession = async () => {
+      if (!user && !loading) {
+        // Try to refresh the session
+        await refreshUser()
+      }
+    }
+
+    // Check session every 5 minutes
+    const interval = setInterval(checkSession, 5 * 60 * 1000)
+    return () => clearInterval(interval)
+  }, [user, loading, refreshUser])
 
   // Close dropdown when clicking outside
   useEffect(() => {
