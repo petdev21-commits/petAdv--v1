@@ -103,12 +103,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     try {
+      // Clear session persistence first
+      await sessionPersistence.clearSession()
+      
+      // Then sign out from Supabase
       await authService.signOut()
+      
+      // Clear local state
       setUser(null)
+      
+      // Force redirect to sign in page
+      window.location.href = '/signin'
     } catch (error) {
       console.error('Error signing out:', error)
       // Force sign out even if there's an error
       setUser(null)
+      window.location.href = '/signin'
     }
   }
 

@@ -103,11 +103,15 @@ export default function AdminNavbar({ currentPage, pageTitle, pageDescription, p
                   {/* Sign Out Button */}
                   <div className="px-2 py-2">
                     <button
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.preventDefault()
                         e.stopPropagation()
                         setDropdownOpen(false)
-                        signOut()
+                        try {
+                          await signOut()
+                        } catch (error) {
+                          console.error('Sign out error:', error)
+                        }
                       }}
                       className="w-full flex items-center space-x-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                     >
