@@ -3,7 +3,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { authService, type AuthUser } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
-import { sessionPersistence } from '@/lib/sessionPersistence'
 
 interface AuthContextType {
   user: AuthUser | null
@@ -24,93 +23,156 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let mounted = true
 
     // Get initial session on mount
-    const getInitialSession = async () => {
+    const initializeAuth = async () => {
       try {
-        // Check if we have a valid session
-        const hasSession = await sessionPersistence.hasValidSession()
-        if (hasSession && mounted) {
-          // Get user data from session
-          const userData = await sessionPersistence.getCurrentUserFromSession()
-          if (userData && mounted) {
-            setUser(userData)
+        // Get current session from Supabase
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+        
+        if (sessionError) {
+          console.error('Session error:', sessionError)
+          if (mounted) {
+            setUser(null)
+            setLoading(false)
+          }
+          return
+        }
+
+        if (session?.user) {
+          // Fetch user data from our custom users table
+          const { data: userData, error: userError } = await supabase
+            .from('users')
+            .select('id, email, role')
+            .eq('id', session.user.id)
+            .maybeSingle()
+
+          if (mounted) {
+            if (userData && !userError) {
+              setUser(userData)
+            } else {
+              console.error('User data error:', userError)
+              setUser(null)
+            }
+            setLoading(false)
+          }
+        } else {
+          if (mounted) {
+            setUser(null)
+            setLoading(false)
           }
         }
-        if (mounted) setLoading(false)
       } catch (error) {
-        console.error('Error getting initial session:', error)
-        if (mounted) setLoading(false)
+        console.error('Error initializing auth:', error)
+        if (mounted) {
+          setUser(null)
+          setLoading(false)
+        }
       }
     }
 
-    getInitialSession()
+    // Add a timeout to prevent infinite loading
+    const timeout = setTimeout(() => {
+      if (mounted && loading) {
+        console.warn('Auth initialization timeout - setting loading to false')
+        setLoading(false)
+      }
+    }, 5000) // 5 second timeout
+
+    initializeAuth()
 
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
         if (!mounted) return
         
+        console.log('Auth state changed:', event)
+        
+        if (event === 'SIGNED_OUT') {
+          setUser(null)
+          setLoading(false)
+          return
+        }
+        
         if (session?.user) {
-          // Fetch user data from our custom users table
-          const { data: userData, error } = await supabase
-            .from('users')
-            .select('id, email, role')
-            .eq('id', session.user.id)
-            .single()
+          try {
+            // Fetch user data from our custom users table
+            const { data: userData, error } = await supabase
+              .from('users')
+              .select('id, email, role')
+              .eq('id', session.user.id)
+              .maybeSingle()
 
-          if (userData && mounted) {
-            setUser(userData)
+            if (mounted) {
+              if (userData && !error) {
+                setUser(userData)
+              } else {
+                console.error('Error fetching user data:', error)
+                setUser(null)
+              }
+              setLoading(false)
+            }
+          } catch (error) {
+            console.error('Error in auth state change:', error)
+            if (mounted) {
+              setUser(null)
+              setLoading(false)
+            }
           }
-          if (mounted) setLoading(false)
         } else {
-          if (mounted) setUser(null)
-          if (mounted) setLoading(false)
+          if (mounted) {
+            setUser(null)
+            setLoading(false)
+          }
         }
       }
     )
 
     return () => {
       mounted = false
+      clearTimeout(timeout)
       subscription.unsubscribe()
     }
   }, [])
 
   const signUp = async (email: string, password: string, role: string) => {
     try {
+      setLoading(true)
       const { user: newUser, error } = await authService.signUp(email, password, role)
       if (error) {
+        setLoading(false)
         return { success: false, error }
       }
       setUser(newUser)
+      setLoading(false)
       return { success: true }
     } catch (error) {
+      setLoading(false)
       return { success: false, error: error instanceof Error ? error.message : 'An error occurred' }
     }
   }
 
   const signIn = async (email: string, password: string) => {
     try {
+      setLoading(true)
       const { user: signedInUser, error } = await authService.signIn(email, password)
       if (error) {
+        setLoading(false)
         return { success: false, error }
       }
-      // Don't call getCurrentUser() again - we already have the user data
       setUser(signedInUser)
+      setLoading(false)
       return { success: true }
     } catch (error) {
+      setLoading(false)
       return { success: false, error: error instanceof Error ? error.message : 'An error occurred' }
     }
   }
 
   const signOut = async () => {
     try {
-      // Clear session persistence first
-      await sessionPersistence.clearSession()
-      
-      // Then sign out from Supabase
+      setLoading(true)
       await authService.signOut()
-      
-      // Clear local state
       setUser(null)
+      setLoading(false)
       
       // Force redirect to sign in page
       window.location.href = '/signin'
@@ -118,24 +180,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Error signing out:', error)
       // Force sign out even if there's an error
       setUser(null)
+      setLoading(false)
       window.location.href = '/signin'
     }
   }
 
   const refreshUser = async () => {
     try {
-      // First try to refresh the session
-      const sessionRefreshed = await sessionPersistence.refreshSession()
-      if (sessionRefreshed) {
-        // Get user data from refreshed session
-        const userData = await sessionPersistence.getCurrentUserFromSession()
-        if (userData) {
+      const { data: { session } } = await supabase.auth.getSession()
+      
+      if (session?.user) {
+        const { data: userData, error } = await supabase
+          .from('users')
+          .select('id, email, role')
+          .eq('id', session.user.id)
+          .maybeSingle()
+        
+        if (userData && !error) {
           setUser(userData)
         }
-      } else {
-        // If session refresh failed, try to get current user
-        const { user: currentUser } = await authService.getCurrentUser()
-        setUser(currentUser)
       }
     } catch (error) {
       console.error('Error refreshing user:', error)
