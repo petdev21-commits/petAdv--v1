@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { userManagementService, type NewUser } from '@/lib/userManagement'
+import AdminNavbar from '@/components/AdminNavbar'
 
 export default function UsersPage() {
   const { user, loading, signOut } = useAuth()
@@ -123,42 +124,12 @@ export default function UsersPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-      {/* Professional Header */}
-      <nav className="bg-white shadow-lg border-b border-slate-200">
-        <div className="px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={() => router.push('/dashboard')}
-                className="flex items-center space-x-2 text-slate-600 hover:text-slate-900 transition-colors"
-              >
-                <span className="text-xl">←</span>
-                <span className="font-medium">Back to Dashboard</span>
-              </button>
-              <div className="h-6 w-px bg-slate-300"></div>
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-green-500 to-emerald-600 rounded-xl flex items-center justify-center shadow-lg">
-                  <span className="text-white font-bold text-lg">👥</span>
-                </div>
-                <div>
-                  <h1 className="text-xl font-bold text-slate-900">User Management</h1>
-                  <p className="text-sm text-slate-500">Add and manage users</p>
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                signOut()
-              }}
-              className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </nav>
+      <AdminNavbar 
+        currentPage="users"
+        pageTitle="User Management"
+        pageDescription="Add and manage users"
+        pageIcon="👥"
+      />
 
       <main className="px-3 py-4">
         <div className="max-w-6xl mx-auto">
@@ -367,7 +338,9 @@ export default function UsersPage() {
                           
                           <div className="flex items-center justify-between">
                             <p className="text-xs text-slate-500">
-                              Joined {new Date(user.created_at).toLocaleDateString()}
+                              Joined {user.created_at && !isNaN(new Date(user.created_at).getTime()) 
+                                ? new Date(user.created_at).toLocaleDateString() 
+                                : 'Unknown'}
                             </p>
                             <button
                               onClick={() => handleDeleteUser(user.id, user.email)}

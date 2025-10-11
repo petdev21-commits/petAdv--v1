@@ -55,7 +55,7 @@ export const userManagementService = {
     try {
       const { data, error } = await supabase
         .from('users')
-        .select('id, email, role')
+        .select('id, email, role, created_at')
         .order('created_at', { ascending: false })
 
       if (error) {

@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState, useCallback } from 'react'
 import { searchService, type SearchResult } from '@/lib/search'
+import AdminNavbar from '@/components/AdminNavbar'
 
 export default function SearchPage() {
   const { user, loading, signOut } = useAuth()
@@ -46,7 +47,6 @@ export default function SearchPage() {
   }, [])
 
   const handleSearch = useCallback(async (query: string) => {
-    console.log('Search query:', query) // Debug log
     setSearchQuery(query)
     
     // Clear previous timeout
@@ -75,14 +75,11 @@ export default function SearchPage() {
 
     // Debounce search by 300ms
     const timeout = setTimeout(async () => {
-      console.log('Executing search for:', query) // Debug log
       setSearchLoading(true)
       try {
         const { users, error } = await searchService.searchUsers(query)
-        console.log('Search results:', { users, error }) // Debug log
         if (error) {
           console.error('Search error:', error)
-          alert(`Search error: ${error}`)
           setSearchResults([])
         } else {
           setSearchResults(users)
@@ -107,7 +104,7 @@ export default function SearchPage() {
       // Automatically trigger search for the query
       handleSearch(queryParam)
     }
-  }, [searchParams, handleSearch])
+  }, [searchParams]) // Remove handleSearch from dependencies to prevent infinite loop
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -173,16 +170,13 @@ export default function SearchPage() {
   }
 
   const handleRoleFilter = async (role: string) => {
-    console.log('Role filter clicked:', role) // Debug log
     setSearchLoading(true)
     setSearchQuery('') // Clear search query when filtering by role
     
     try {
       const { users, error } = await searchService.searchByRole(role)
-      console.log('Role filter results:', { users, error }) // Debug log
       if (error) {
         console.error('Role filter error:', error)
-        alert(`Filter error: ${error}`)
         setSearchResults([])
       } else {
         setSearchResults(users)
@@ -227,59 +221,74 @@ export default function SearchPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-      {/* Professional Header */}
-      <nav className="bg-white shadow-lg border-b border-slate-200">
-        <div className="px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={() => router.push('/dashboard')}
-                className="flex items-center space-x-2 text-slate-600 hover:text-slate-900 transition-colors"
-              >
-                <span className="text-xl">←</span>
-                <span className="font-medium">Back to Dashboard</span>
-              </button>
-              <div className="h-6 w-px bg-slate-300"></div>
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
-                  <span className="text-white font-bold text-lg">🔍</span>
+      <AdminNavbar 
+        currentPage="search"
+        pageTitle="User Search"
+        pageDescription="Search and manage users"
+        pageIcon="🔍"
+      />
+
+      <main className="px-4 py-6">
+        <div className="max-w-4xl mx-auto relative">
+          {/* Search Interface */}
+          <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-6 mb-8 relative">
+            <div className="mb-6">
+              <div className="flex items-center space-x-3 mb-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <span className="text-white text-lg">🔍</span>
                 </div>
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">User Search</h1>
-                  <p className="text-sm text-slate-500">Search and manage users</p>
+                  <h2 className="text-2xl font-bold text-slate-900">User Search</h2>
+                  <p className="text-slate-600">Find and manage users across all roles</p>
                 </div>
               </div>
             </div>
-            <button
-              onClick={signOut}
-              className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm"
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </nav>
 
-      <main className="px-4 py-6">
-        <div className="max-w-4xl mx-auto">
-          {/* Search Interface - Mobile First */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-6">
-            <div className="mb-6">
-              <h2 className="text-xl font-bold text-slate-900 mb-2">Search Users</h2>
-              <p className="text-sm text-slate-600">Search for customers, franchise partners, sub-franchise partners, and channel partners</p>
+            {/* Role Filter Buttons - 2x2 Grid */}
+            <div className="mb-4">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => handleRoleFilter('customer')}
+                  className="flex items-center space-x-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg transition-colors border border-blue-200 hover:border-blue-300 text-sm font-medium"
+                >
+                  <span className="text-base">👤</span>
+                  <span>Customers</span>
+                </button>
+                
+                <button
+                  onClick={() => handleRoleFilter('franchise')}
+                  className="flex items-center space-x-2 px-3 py-2 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg transition-colors border border-green-200 hover:border-green-300 text-sm font-medium"
+                >
+                  <span className="text-base">🏢</span>
+                  <span>Franchise</span>
+                </button>
+                
+                <button
+                  onClick={() => handleRoleFilter('sub-franchise')}
+                  className="flex items-center space-x-2 px-3 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg transition-colors border border-purple-200 hover:border-purple-300 text-sm font-medium"
+                >
+                  <span className="text-base">🏪</span>
+                  <span>Sub-Franchise</span>
+                </button>
+                
+                <button
+                  onClick={() => handleRoleFilter('channel_partner')}
+                  className="flex items-center space-x-2 px-3 py-2 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-lg transition-colors border border-orange-200 hover:border-orange-300 text-sm font-medium"
+                >
+                  <span className="text-base">🤝</span>
+                  <span>Channel Partners</span>
+                </button>
+              </div>
             </div>
 
-            {/* Search Bar - Mobile First */}
+            {/* Search Bar */}
             <div className="mb-6">
-              <div className="relative suggestions-container">
+              <div className="relative suggestions-container max-w-full">
                 <input
                   type="text"
                   placeholder="Search by email or role..."
                   value={searchQuery}
-                  onChange={(e) => {
-                    console.log('Input changed:', e.target.value) // Debug log
-                    handleSearch(e.target.value)
-                  }}
+                  onChange={(e) => handleSearch(e.target.value)}
                   onKeyDown={handleKeyDown}
                   onFocus={() => {
                     if (suggestions.length > 0) {
@@ -304,32 +313,47 @@ export default function SearchPage() {
               
               {/* Suggestions Dropdown */}
               {showSuggestions && suggestions.length > 0 && (
-                <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                <div className="absolute z-[9999] w-full mt-2 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-80 overflow-y-auto overflow-x-hidden left-0 right-0 min-w-0">
                   {suggestions.map((suggestion, index) => (
                     <div
                       key={suggestion.id}
                       onClick={() => handleSuggestionSelect(suggestion)}
-                      className={`px-4 py-3 cursor-pointer border-b border-slate-100 last:border-b-0 hover:bg-slate-50 transition-colors ${
-                        index === selectedSuggestionIndex ? 'bg-indigo-50 border-indigo-200' : ''
+                      className={`px-5 py-4 cursor-pointer border-b border-slate-100 last:border-b-0 hover:bg-indigo-50 transition-all duration-200 ${
+                        index === selectedSuggestionIndex ? 'bg-indigo-100 border-l-4 border-l-indigo-500' : ''
                       }`}
                     >
-                      <div className="flex items-center space-x-3">
-                        <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center flex-shrink-0">
-                          <span className="text-white text-xs font-bold">
+                      <div className="flex items-center space-x-3 w-full min-w-0">
+                        {/* Avatar */}
+                        <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center flex-shrink-0 shadow-sm">
+                          <span className="text-white text-sm font-bold">
                             {suggestion.email.charAt(0).toUpperCase()}
                           </span>
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-slate-900 truncate">
+                        
+                        {/* Content - Main container with proper overflow handling */}
+                        <div className="flex-1 min-w-0 overflow-hidden">
+                          <p className="text-sm font-semibold text-slate-900 truncate mb-1" title={suggestion.email}>
                             {suggestion.email}
                           </p>
-                          <p className="text-xs text-slate-500 capitalize">
-                            {suggestion.role}
+                          <p className="text-xs text-slate-600 capitalize truncate">
+                            {suggestion.role === 'channel_partner' ? 'Channel Partner' : 
+                             suggestion.role === 'sub-franchise' ? 'Sub-Franchise Partner' :
+                             suggestion.role.charAt(0).toUpperCase() + suggestion.role.slice(1)}
                           </p>
                         </div>
+                        
+                        {/* Role Badge - Compact styling */}
                         <div className="flex-shrink-0">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
-                            {suggestion.role}
+                          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
+                            suggestion.role === 'customer' ? 'bg-blue-100 text-blue-800' :
+                            suggestion.role === 'franchise' ? 'bg-green-100 text-green-800' :
+                            suggestion.role === 'sub-franchise' ? 'bg-purple-100 text-purple-800' :
+                            suggestion.role === 'channel_partner' ? 'bg-orange-100 text-orange-800' :
+                            'bg-slate-100 text-slate-800'
+                          }`}>
+                            {suggestion.role === 'channel_partner' ? 'Channel' : 
+                             suggestion.role === 'sub-franchise' ? 'Sub-Franchise' :
+                             suggestion.role.charAt(0).toUpperCase() + suggestion.role.slice(1)}
                           </span>
                         </div>
                       </div>
@@ -338,90 +362,25 @@ export default function SearchPage() {
                 </div>
               )}
               
-              {/* Quick Search Indicator */}
-              {searchParams.get('q') && (
-                <div className="mt-2 flex items-center space-x-2 text-xs text-blue-600">
-                  <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
-                  <span>Search from Quick Search: "{searchParams.get('q')}"</span>
-                </div>
-              )}
-              
-              {/* Debug info - Mobile */}
-              <div className="mt-2 text-xs text-slate-500">
-                Debug: Query="{searchQuery}", Loading={searchLoading.toString()}, Results={searchResults.length}
-              </div>
-              {/* Test buttons - Mobile */}
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  onClick={() => handleSearch('customer')}
-                  className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs hover:bg-blue-200"
-                >
-                  Test: Search "customer"
-                </button>
-                <button
-                  onClick={() => handleRoleFilter('customer')}
-                  className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs hover:bg-green-200"
-                >
-                  Test: Filter "customer"
-                </button>
-              </div>
-            </div>
-
-            {/* Role Filter Buttons - Mobile First */}
-            <div className="mb-6">
-              <p className="text-sm font-medium text-slate-700 mb-3">Filter by Role:</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => handleRoleFilter('customer')}
-                  className="px-3 py-3 text-sm bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors border border-blue-200 shadow-sm"
-                >
-                  <div className="flex items-center justify-center space-x-2">
-                    <span className="text-base">👤</span>
-                    <span className="font-medium text-xs">Customers</span>
-                  </div>
-                </button>
-                <button
-                  onClick={() => handleRoleFilter('franchise')}
-                  className="px-3 py-3 text-sm bg-green-50 text-green-700 rounded-lg hover:bg-green-100 transition-colors border border-green-200 shadow-sm"
-                >
-                  <div className="flex items-center justify-center space-x-2">
-                    <span className="text-base">🏢</span>
-                    <span className="font-medium text-xs">Franchise</span>
-                  </div>
-                </button>
-                <button
-                  onClick={() => handleRoleFilter('sub-franchise')}
-                  className="px-3 py-3 text-sm bg-purple-50 text-purple-700 rounded-lg hover:bg-purple-100 transition-colors border border-purple-200 shadow-sm"
-                >
-                  <div className="flex items-center justify-center space-x-2">
-                    <span className="text-base">🏪</span>
-                    <span className="font-medium text-xs">Sub-Franchise</span>
-                  </div>
-                </button>
-                <button
-                  onClick={() => handleRoleFilter('channel_partner')}
-                  className="px-3 py-3 text-sm bg-orange-50 text-orange-700 rounded-lg hover:bg-orange-100 transition-colors border border-orange-200 shadow-sm"
-                >
-                  <div className="flex items-center justify-center space-x-2">
-                    <span className="text-base">🤝</span>
-                    <span className="font-medium text-xs">Channel Partners</span>
-                  </div>
-                </button>
-              </div>
             </div>
           </div>
 
-          {/* Search Results - Mobile First */}
+          {/* Search Results */}
           {showSearchResults && (
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-              {/* Mobile Header */}
-              <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
+            <div className="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
+              {/* Results Header */}
+              <div className="px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-slate-100">
                 <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold text-slate-900">Search Results</h3>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {searchResults.length} result{searchResults.length !== 1 ? 's' : ''} found
-                    </p>
+                  <div className="flex items-center space-x-3">
+                    <div className="w-8 h-8 bg-indigo-500 rounded-lg flex items-center justify-center">
+                      <span className="text-white text-sm">📊</span>
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-slate-900">Search Results</h3>
+                      <p className="text-sm text-slate-600">
+                        {searchResults.length} user{searchResults.length !== 1 ? 's' : ''} found
+                      </p>
+                    </div>
                   </div>
                   <button
                     onClick={() => {
@@ -429,9 +388,9 @@ export default function SearchPage() {
                       setSearchResults([])
                       setShowSearchResults(false)
                     }}
-                    className="text-sm text-slate-500 hover:text-slate-700 transition-colors px-2 py-1 rounded"
+                    className="px-4 py-2 text-sm text-slate-600 hover:text-slate-800 hover:bg-white rounded-lg transition-colors border border-slate-300 hover:border-slate-400"
                   >
-                    Clear
+                    Clear Results
                   </button>
                 </div>
               </div>
@@ -446,14 +405,13 @@ export default function SearchPage() {
                     <p className="text-xs text-slate-400 mt-1">Try a different search term</p>
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {searchResults.map((result) => (
-                      <div key={result.id} className="bg-slate-50 border border-slate-200 rounded-xl p-4 hover:shadow-md transition-shadow">
-                        {/* Mobile Card Layout */}
-                        <div className="flex items-start space-x-3">
+                      <div key={result.id} className="bg-white border border-slate-200 rounded-xl p-6 hover:shadow-lg transition-all duration-200 hover:border-indigo-300">
+                        <div className="flex items-start space-x-4">
                           {/* Avatar */}
-                          <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center shadow-sm flex-shrink-0">
-                            <span className="text-white font-bold text-sm">
+                          <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg flex-shrink-0">
+                            <span className="text-white font-bold text-lg">
                               {result.email.charAt(0).toUpperCase()}
                             </span>
                           </div>
@@ -461,16 +419,21 @@ export default function SearchPage() {
                           {/* Content */}
                           <div className="flex-1 min-w-0">
                             {/* Email and Role */}
-                            <div className="flex items-start justify-between mb-2">
+                            <div className="flex items-start justify-between mb-3">
                               <div className="flex-1 min-w-0">
-                                <h4 className="font-semibold text-slate-900 text-sm truncate">{result.email}</h4>
+                                <h4 className="font-bold text-slate-900 text-base truncate">{result.email}</h4>
+                                <p className="text-sm text-slate-600 mt-1">
+                                  {result.role === 'channel_partner' ? 'Channel Partner' : 
+                                   result.role === 'sub-franchise' ? 'Sub-Franchise Partner' :
+                                   result.role.charAt(0).toUpperCase() + result.role.slice(1)}
+                                </p>
                               </div>
-                              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ml-2 flex-shrink-0 ${
-                                result.role === 'customer' ? 'bg-blue-100 text-blue-800' :
-                                result.role === 'franchise' ? 'bg-green-100 text-green-800' :
-                                result.role === 'sub-franchise' ? 'bg-purple-100 text-purple-800' :
-                                result.role === 'channel_partner' ? 'bg-orange-100 text-orange-800' :
-                                'bg-slate-100 text-slate-800'
+                              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ml-3 flex-shrink-0 ${
+                                result.role === 'customer' ? 'bg-blue-100 text-blue-800 border border-blue-200' :
+                                result.role === 'franchise' ? 'bg-green-100 text-green-800 border border-green-200' :
+                                result.role === 'sub-franchise' ? 'bg-purple-100 text-purple-800 border border-purple-200' :
+                                result.role === 'channel_partner' ? 'bg-orange-100 text-orange-800 border border-orange-200' :
+                                'bg-slate-100 text-slate-800 border border-slate-200'
                               }`}>
                                 {result.role === 'channel_partner' ? 'Channel' : 
                                  result.role === 'sub-franchise' ? 'Sub-Franchise' :
@@ -479,14 +442,18 @@ export default function SearchPage() {
                             </div>
                             
                             {/* Join Date */}
-                            <div className="flex items-center text-xs text-slate-500 mb-3">
-                              <span className="w-1 h-1 bg-slate-400 rounded-full mr-2"></span>
-                              Joined {new Date(result.created_at).toLocaleDateString()}
+                            <div className="flex items-center text-sm text-slate-500 mb-4">
+                              <span className="w-2 h-2 bg-slate-400 rounded-full mr-2"></span>
+                              Member since {new Date(result.created_at).toLocaleDateString('en-US', { 
+                                year: 'numeric', 
+                                month: 'long', 
+                                day: 'numeric' 
+                              })}
                             </div>
                             
                             {/* Action Button */}
-                            <button className="text-xs text-indigo-600 hover:text-indigo-700 font-medium transition-colors bg-indigo-50 hover:bg-indigo-100 px-3 py-1 rounded-lg">
-                              View Details →
+                            <button className="w-full bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-all duration-200 shadow-sm hover:shadow-md">
+                              View User Details
                             </button>
                           </div>
                         </div>

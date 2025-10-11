@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { petCoinWalletService, type PetCoinWallet } from '@/lib/petCoinWallets'
 import { userManagementService } from '@/lib/userManagement'
+import AdminNavbar from '@/components/AdminNavbar'
 
 export default function PetCoinWalletsPage() {
   const { user, loading, signOut } = useAuth()
@@ -204,42 +205,12 @@ export default function PetCoinWalletsPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-      {/* Professional Header */}
-      <nav className="bg-white shadow-lg border-b border-slate-200">
-        <div className="px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={() => router.push('/dashboard')}
-                className="flex items-center space-x-2 text-slate-600 hover:text-slate-900 transition-colors"
-              >
-                <span className="text-xl">←</span>
-                <span className="font-medium">Back to Dashboard</span>
-              </button>
-              <div className="h-6 w-px bg-slate-300"></div>
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
-                  <span className="text-white font-bold text-lg">🪙</span>
-                </div>
-                <div>
-                  <h1 className="text-xl font-bold text-slate-900">PET Coin Wallets</h1>
-                  <p className="text-sm text-slate-500">Manage user coin balances</p>
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                signOut()
-              }}
-              className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </nav>
+      <AdminNavbar 
+        currentPage="pet-coin-wallets"
+        pageTitle="PET Coin Wallets"
+        pageDescription="Manage user coin balances"
+        pageIcon="🪙"
+      />
 
       <main className="px-3 py-4">
         <div className="max-w-6xl mx-auto">

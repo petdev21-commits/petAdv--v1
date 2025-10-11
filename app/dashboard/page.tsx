@@ -2,11 +2,13 @@
 
 import { useAuth } from '@/contexts/AuthContext'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { transactionService, type Transaction } from '@/lib/transactions'
 import { petCoinValueService } from '@/lib/petCoinValue'
 import { petCoinWalletService } from '@/lib/petCoinWallets'
 import { petCoinPriceHistoryService, type PriceHistory } from '@/lib/petCoinPriceHistory'
+import { searchService, type SearchResult } from '@/lib/search'
+import AdminNavbar from '@/components/AdminNavbar'
 import Link from 'next/link'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts'
 
@@ -21,6 +23,13 @@ export default function Dashboard() {
   const [priceHistory, setPriceHistory] = useState<PriceHistory[]>([])
   const [historyLoading, setHistoryLoading] = useState(true)
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  
+  // Search suggestions state
+  const [searchQuery, setSearchQuery] = useState('')
+  const [suggestions, setSuggestions] = useState<SearchResult[]>([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1)
+  const [suggestionTimeout, setSuggestionTimeout] = useState<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
     if (!loading && !user) {
@@ -55,6 +64,29 @@ export default function Dashboard() {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [dropdownOpen])
+
+  // Close suggestions when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement
+      if (showSuggestions && !target.closest('.suggestions-container')) {
+        setShowSuggestions(false)
+        setSelectedSuggestionIndex(-1)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [showSuggestions])
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (suggestionTimeout) {
+        clearTimeout(suggestionTimeout)
+      }
+    }
+  }, [suggestionTimeout])
 
   useEffect(() => {
     if (user && !loading) {
@@ -203,6 +235,91 @@ export default function Dashboard() {
     }
   }
 
+  const fetchSuggestions = useCallback(async (query: string) => {
+    if (!query.trim() || query.length < 2) {
+      setSuggestions([])
+      setShowSuggestions(false)
+      return
+    }
+
+    try {
+      const { users, error } = await searchService.searchUsers(query)
+      if (!error && users) {
+        setSuggestions(users.slice(0, 5)) // Limit to 5 suggestions
+        setShowSuggestions(true)
+        setSelectedSuggestionIndex(-1)
+      }
+    } catch (err) {
+      console.error('Suggestion error:', err)
+      setSuggestions([])
+    }
+  }, [])
+
+  const handleSearchChange = useCallback((query: string) => {
+    setSearchQuery(query)
+    
+    // Clear previous timeout
+    if (suggestionTimeout) {
+      clearTimeout(suggestionTimeout)
+    }
+    
+    // Clear suggestions immediately when query is empty
+    if (!query.trim()) {
+      setSuggestions([])
+      setShowSuggestions(false)
+      return
+    }
+    
+    // Fetch suggestions with debounce
+    const timeoutId = setTimeout(() => {
+      fetchSuggestions(query)
+    }, 200)
+    setSuggestionTimeout(timeoutId)
+  }, [suggestionTimeout, fetchSuggestions])
+
+  const handleSuggestionSelect = (suggestion: SearchResult) => {
+    setSearchQuery(suggestion.email)
+    setShowSuggestions(false)
+    setSelectedSuggestionIndex(-1)
+    // Navigate to search results for this specific user
+    router.push(`/search?q=${encodeURIComponent(suggestion.email)}`)
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!showSuggestions || suggestions.length === 0) return
+
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault()
+        setSelectedSuggestionIndex(prev => 
+          prev < suggestions.length - 1 ? prev + 1 : 0
+        )
+        break
+      case 'ArrowUp':
+        e.preventDefault()
+        setSelectedSuggestionIndex(prev => 
+          prev > 0 ? prev - 1 : suggestions.length - 1
+        )
+        break
+      case 'Enter':
+        e.preventDefault()
+        if (selectedSuggestionIndex >= 0 && selectedSuggestionIndex < suggestions.length) {
+          handleSuggestionSelect(suggestions[selectedSuggestionIndex])
+        } else {
+          // If no suggestion selected, perform regular search
+          const query = (e.target as HTMLInputElement).value.trim()
+          if (query) {
+            router.push(`/search?q=${encodeURIComponent(query)}`)
+          }
+        }
+        break
+      case 'Escape':
+        setShowSuggestions(false)
+        setSelectedSuggestionIndex(-1)
+        break
+    }
+  }
+
 
          if (loading) {
            return (
@@ -221,38 +338,43 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
-      {/* Mobile-Optimized Header */}
-      <nav className="bg-white shadow-lg border-b border-slate-200">
-        <div className="px-3 sm:px-4 py-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 bg-indigo-600 rounded-lg flex items-center justify-center flex-shrink-0">
-                <span className="text-white font-bold text-xs sm:text-sm">P</span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">Pet App</h1>
-                <p className="text-xs text-slate-500 truncate">
-                  {user.role === 'admin' ? 'Admin Dashboard' : 'Customer Portal'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center space-x-2 sm:space-x-3">
-              {/* Customer Wallet Balance in Navbar */}
-              {user.role === 'customer' && userWallet && (
-                <div className="hidden sm:flex items-center bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 rounded-lg px-2 sm:px-3 py-1 sm:py-2 shadow-sm">
-                  <span className="text-sm sm:text-lg mr-1 sm:mr-2">🪙</span>
-                  <div>
-                    <p className="text-xs text-slate-600 font-medium">Wallet</p>
-                    <p className="text-xs sm:text-sm font-bold text-indigo-900">
-                      {formatCoins(userWallet.balance)} <span className="text-xs text-slate-600">PET</span>
-                    </p>
-                  </div>
+      {user.role === 'admin' ? (
+        <AdminNavbar 
+          currentPage="dashboard"
+          pageTitle="Admin Dashboard"
+          pageDescription="Manage PET Coin system and users"
+          pageIcon="👑"
+        />
+      ) : (
+        // Customer navigation (keep existing for customers)
+        <nav className="bg-white shadow-lg border-b border-slate-200">
+          <div className="px-3 sm:px-4 py-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 bg-indigo-600 rounded-lg flex items-center justify-center flex-shrink-0">
+                  <span className="text-white font-bold text-xs sm:text-sm">P</span>
                 </div>
-              )}
+                <div className="min-w-0 flex-1">
+                  <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">Pet App</h1>
+                  <p className="text-xs text-slate-500 truncate">Customer Portal</p>
+                </div>
+              </div>
 
-              {/* QR Code Button for Customers */}
-              {user.role === 'customer' && (
+              <div className="flex items-center space-x-2 sm:space-x-3">
+                {/* Customer Wallet Balance in Navbar */}
+                {userWallet && (
+                  <div className="hidden sm:flex items-center bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 rounded-lg px-2 sm:px-3 py-1 sm:py-2 shadow-sm">
+                    <span className="text-sm sm:text-lg mr-1 sm:mr-2">🪙</span>
+                    <div>
+                      <p className="text-xs text-slate-600 font-medium">Wallet</p>
+                      <p className="text-xs sm:text-sm font-bold text-indigo-900">
+                        {formatCoins(userWallet.balance)} <span className="text-xs text-slate-600">PET</span>
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* QR Code Button for Customers */}
                 <Link 
                   href="/qr-payment"
                   className="flex items-center space-x-1 sm:space-x-2 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white px-2 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 shadow-sm hover:shadow-md"
@@ -262,81 +384,81 @@ export default function Dashboard() {
                   </svg>
                   <span className="hidden sm:inline">QR Pay</span>
                 </Link>
-              )}
 
-              {/* User Dropdown Menu - Mobile Optimized */}
-              <div className="relative">
-                <button
-                  onClick={() => setDropdownOpen(!dropdownOpen)}
-                  className="flex items-center space-x-1 sm:space-x-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-                >
-                  <div className="w-6 h-6 sm:w-8 sm:h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center">
-                    <span className="text-white text-xs font-bold">
-                      {user.email?.charAt(0).toUpperCase()}
-                    </span>
-                  </div>
-                  <span className="hidden sm:inline">{user.email?.split('@')[0]}</span>
-                  <svg 
-                    className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} 
-                    fill="none" 
-                    stroke="currentColor" 
-                    viewBox="0 0 24 24"
+                {/* User Dropdown Menu - Mobile Optimized */}
+                <div className="relative">
+                  <button
+                    onClick={() => setDropdownOpen(!dropdownOpen)}
+                    className="flex items-center space-x-1 sm:space-x-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                   >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-
-                {/* Dropdown Menu - Mobile Optimized */}
-                {dropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-56 sm:w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50">
-                    {/* User Info */}
-                    <div className="px-3 sm:px-4 py-3 border-b border-slate-200">
-                      <p className="text-xs sm:text-sm font-medium text-slate-900 truncate" title={user.email}>
-                        {user.email}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-1">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
-                          {user.role}
-                        </span>
-                      </p>
+                    <div className="w-6 h-6 sm:w-8 sm:h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center">
+                      <span className="text-white text-xs font-bold">
+                        {user.email?.charAt(0).toUpperCase()}
+                      </span>
                     </div>
+                    <span className="hidden sm:inline">{user.email?.split('@')[0]}</span>
+                    <svg 
+                      className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} 
+                      fill="none" 
+                      stroke="currentColor" 
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
 
-                    {/* Mobile Wallet Balance in Dropdown */}
-                    {user.role === 'customer' && userWallet && (
-                      <div className="sm:hidden px-3 sm:px-4 py-3 border-b border-slate-200">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs sm:text-sm text-slate-600">Wallet Balance</span>
-                          <span className="text-xs sm:text-sm font-bold text-indigo-900">
-                            {formatCoins(userWallet.balance)} 🪙
+                  {/* Dropdown Menu - Mobile Optimized */}
+                  {dropdownOpen && (
+                    <div className="absolute right-0 mt-2 w-56 sm:w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50">
+                      {/* User Info */}
+                      <div className="px-3 sm:px-4 py-3 border-b border-slate-200">
+                        <p className="text-xs sm:text-sm font-medium text-slate-900 truncate" title={user.email}>
+                          {user.email}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-1">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+                            {user.role}
                           </span>
-                        </div>
+                        </p>
                       </div>
-                    )}
 
-                    {/* Sign Out Button */}
-                    <div className="px-2 py-2">
-                      <button
-                        onClick={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          setDropdownOpen(false)
-                          signOut()
-                        }}
-                        className="w-full flex items-center space-x-2 px-3 py-2 text-xs sm:text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                      >
-                        <svg className="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                        </svg>
-                        <span className="font-medium">Sign Out</span>
-                      </button>
+                      {/* Mobile Wallet Balance in Dropdown */}
+                      {userWallet && (
+                        <div className="sm:hidden px-3 sm:px-4 py-3 border-b border-slate-200">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs sm:text-sm text-slate-600">Wallet Balance</span>
+                            <span className="text-xs sm:text-sm font-bold text-indigo-900">
+                              {formatCoins(userWallet.balance)} 🪙
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Sign Out Button */}
+                      <div className="px-2 py-2">
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setDropdownOpen(false)
+                            signOut()
+                          }}
+                          className="w-full flex items-center space-x-2 px-3 py-2 text-xs sm:text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                        >
+                          <svg className="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                          </svg>
+                          <span className="font-medium">Sign Out</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </nav>
+        </nav>
+      )}
 
              <main className="px-3 py-4 sm:px-4 sm:py-8">
                {user.role === 'admin' ? (
@@ -368,29 +490,31 @@ export default function Dashboard() {
                            <p className="text-xs sm:text-sm text-slate-600">Find users instantly</p>
                          </div>
                        </div>
-                       <div className="relative">
+                       <div className="relative suggestions-container">
                          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                            <span className="text-slate-400 text-sm sm:text-base">🔍</span>
                          </div>
                          <input
                            type="text"
                            placeholder="Search all users..."
-                           className="w-full pl-10 pr-4 py-3 sm:py-4 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base text-slate-900 placeholder-slate-500 shadow-sm"
-                           onKeyDown={(e) => {
-                             if (e.key === 'Enter') {
-                               const searchQuery = e.currentTarget.value.trim()
-                               if (searchQuery) {
-                                 router.push(`/search?q=${encodeURIComponent(searchQuery)}`)
-                               }
+                           value={searchQuery}
+                           onChange={(e) => handleSearchChange(e.target.value)}
+                           onKeyDown={handleKeyDown}
+                           onFocus={() => {
+                             if (suggestions.length > 0) {
+                               setShowSuggestions(true)
                              }
                            }}
+                           onBlur={() => {
+                             // Delay hiding suggestions to allow clicking
+                             setTimeout(() => setShowSuggestions(false), 200)
+                           }}
+                           className="w-full pl-10 pr-4 py-3 sm:py-4 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm sm:text-base text-slate-900 placeholder-slate-500 shadow-sm"
                          />
                          <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
                            <button
                              onClick={() => {
-                               const input = document.querySelector('input[placeholder="Search all users..."]') as HTMLInputElement
-                               const searchQuery = input?.value.trim()
-                               if (searchQuery) {
+                               if (searchQuery.trim()) {
                                  router.push(`/search?q=${encodeURIComponent(searchQuery)}`)
                                }
                              }}
@@ -399,6 +523,42 @@ export default function Dashboard() {
                              Search
                            </button>
                          </div>
+                         
+                         {/* Suggestions Dropdown */}
+                         {showSuggestions && suggestions.length > 0 && (
+                           <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                             {suggestions.map((suggestion, index) => (
+                               <div
+                                 key={suggestion.id}
+                                 onClick={() => handleSuggestionSelect(suggestion)}
+                                 className={`px-4 py-3 cursor-pointer border-b border-slate-100 last:border-b-0 hover:bg-slate-50 transition-colors ${
+                                   index === selectedSuggestionIndex ? 'bg-indigo-50 border-indigo-200' : ''
+                                 }`}
+                               >
+                                 <div className="flex items-center space-x-3">
+                                   <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center flex-shrink-0">
+                                     <span className="text-white text-xs font-bold">
+                                       {suggestion.email.charAt(0).toUpperCase()}
+                                     </span>
+                                   </div>
+                                   <div className="flex-1 min-w-0">
+                                     <p className="text-sm font-medium text-slate-900 truncate">
+                                       {suggestion.email}
+                                     </p>
+                                     <p className="text-xs text-slate-500 capitalize">
+                                       {suggestion.role}
+                                     </p>
+                                   </div>
+                                   <div className="flex-shrink-0">
+                                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+                                       {suggestion.role}
+                                     </span>
+                                   </div>
+                                 </div>
+                               </div>
+                             ))}
+                           </div>
+                         )}
                        </div>
                      </div>
                    </div>
